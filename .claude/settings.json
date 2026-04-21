@@ -1,0 +1,146 @@
+{
+  /*
+   * .claude/settings.json — Claude Code 프로젝트 설정
+   *
+   * 이 파일은 리포지토리에 커밋합니다 (팀 공유 규칙).
+   * 개인 전용 설정은 .claude/settings.local.json 에 작성하세요 (.gitignore 추가 권장).
+   *
+   * 설정 우선순위: Enterprise > User (~/.claude) > Project (.claude/) > Local
+   */
+
+  /* ────────────────────────────────────────
+   * 권한(Permissions)
+   * Claude가 물어보지 않고 실행할 수 있는 명령어 / 반드시 거부할 명령어
+   * ──────────────────────────────────────── */
+  "permissions": {
+
+    /*
+     * allow: 자동 승인할 명령어 목록
+     * 필수 여부: 선택 (설정하지 않으면 매번 승인 요청)
+     * 형식: "Tool(패턴)" — * 는 와일드카드
+     */
+    "allow": [
+      "Bash(npm run lint)",
+      "Bash(npm run test *)",
+      "Bash(npm run typecheck)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Read(~/.zshrc)"
+    ],
+
+    /*
+     * deny: 절대 실행하지 못할 명령어 목록
+     * 필수 여부: 선택 (민감한 파일/명령어 보호에 권장)
+     */
+    "deny": [
+      "Bash(curl *)",          /* 외부 요청 차단 */
+      "Bash(wget *)",
+      "Read(./.env)",          /* 환경변수 파일 읽기 차단 */
+      "Read(./.env.*)",
+      "Read(./secrets/**)",
+      "Bash(rm -rf *)"         /* 위험한 삭제 명령 차단 */
+    ]
+  },
+
+  /* ────────────────────────────────────────
+   * Hooks
+   * Claude Code 생명주기의 특정 시점에 자동 실행되는 셸 명령어
+   * AI의 판단 없이 결정론적으로 항상 실행됨
+   * ──────────────────────────────────────── */
+  "hooks": {
+
+    /*
+     * PostToolUse: 도구 실행 완료 후 자동 실행
+     * 가장 많이 쓰이는 hook — 파일 수정 후 자동 포맷/lint에 적합
+     */
+    "PostToolUse": [
+      {
+        /*
+         * matcher: 어떤 도구 실행 후 trigger할지
+         * Write | Edit | MultiEdit 등 파일 수정 도구에 반응
+         * 필수 여부: 선택 (없으면 모든 도구에 반응)
+         */
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            /*
+             * 파일 저장 후 자동 lint + 포맷
+             * 예: ESLint auto-fix
+             */
+            "command": "npm run lint --fix 2>/dev/null || true"
+          }
+        ]
+      }
+    ],
+
+    /*
+     * Notification: Claude가 입력을 기다릴 때 (작업 완료, 권한 요청 등)
+     * 터미널을 보지 않아도 알림을 받을 수 있음
+     */
+    "Notification": [
+      {
+        "matcher": "",   /* 빈 문자열 = 모든 알림에 반응 */
+        "hooks": [
+          {
+            "type": "command",
+            /* macOS 데스크탑 알림 */
+            "command": "osascript -e 'display notification \"Claude Code가 입력을 기다립니다\" with title \"Claude Code\"'"
+            /* Linux (notify-send):
+               "command": "notify-send 'Claude Code' 'Claude Code가 입력을 기다립니다'" */
+            /* Windows (PowerShell):
+               "command": "powershell -Command \"[System.Windows.Forms.MessageBox]::Show('Claude Code needs input')\"" */
+          }
+        ]
+      }
+    ],
+
+    /*
+     * PreToolUse: 도구 실행 직전 — 차단 또는 경고에 활용
+     * exit code 2를 반환하면 해당 도구 실행을 차단함
+     */
+    "PreToolUse": [
+      {
+        /*
+         * 보호가 필요한 파일을 Claude가 수정하려 할 때 차단
+         * 예: lib/core/ 는 명시적 승인 없이 수정 불가
+         */
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '$CLAUDE_TOOL_INPUT' | grep -q 'lib/core/' && echo '⛔ lib/core/ 수정은 명시적 승인이 필요합니다' && exit 2 || true"
+          }
+        ]
+      }
+    ],
+
+    /*
+     * Stop: 세션 종료 시 실행
+     * 예: 작업 내용 요약 저장, 슬랙 알림 발송 등
+     */
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            /* 세션 종료 시 변경된 파일 목록을 로그에 기록 */
+            "command": "git diff --name-only >> .claude/session-log.txt 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+
+  },
+
+  /* ────────────────────────────────────────
+   * 환경변수 (선택)
+   * Claude Code 세션 전체에서 사용할 환경변수
+   * ──────────────────────────────────────── */
+  "env": {
+    /* 예: 텔레메트리 활성화 */
+    /* "CLAUDE_CODE_ENABLE_TELEMETRY": "1" */
+  }
+}
